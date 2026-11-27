@@ -1,6 +1,8 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { render } from 'preact';
+import { useState } from 'preact/hooks';
+import { sanitizeMarkdownHtml } from '../../../utils/htmlSanitizer';
 import { useNodeUiContext } from '../nodeUiContext';
 
 const INTERNAL_RAW_TOKEN =
@@ -18,6 +20,10 @@ function RawHtmlBlockView({
   onEscape?: () => void;
 }) {
   const { t } = useNodeUiContext();
+  const sanitized = sanitizeMarkdownHtml(value).trim();
+  const hasVisiblePreview = sanitized.length > 0;
+  const [editing, setEditing] = useState(!hasVisiblePreview);
+
   return (
     <div className="pm-rawhtml-card pm-interactive" contentEditable={false}>
       <div className="pm-block-header">
@@ -25,20 +31,37 @@ function RawHtmlBlockView({
           <span className="pm-block-badge">HTML</span>
           <span>{t.blocks.rawHtmlTitle}</span>
         </span>
+        {hasVisiblePreview && (
+          <button
+            type="button"
+            className="pm-mini-btn"
+            onClick={() => setEditing((v) => !v)}
+          >
+            {editing ? t.blocks.preview : t.blocks.editCode}
+          </button>
+        )}
       </div>
-      <textarea
-        className="pm-code-textarea"
-        value={value}
-        rows={Math.max(2, Math.min(8, value.split('\n').length))}
-        onInput={(e) => onChange((e.currentTarget as HTMLTextAreaElement).value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            onEscape?.();
-          }
-        }}
-      />
+      {editing || !hasVisiblePreview ? (
+        <textarea
+          className="pm-code-textarea"
+          value={value}
+          rows={Math.max(2, Math.min(8, value.split('\n').length))}
+          onInput={(e) => onChange((e.currentTarget as HTMLTextAreaElement).value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              if (hasVisiblePreview) setEditing(false);
+              onEscape?.();
+            }
+          }}
+        />
+      ) : (
+        <div
+          className="pm-rawhtml-preview"
+          dangerouslySetInnerHTML={{ __html: sanitized }}
+        />
+      )}
     </div>
   );
 }
@@ -201,5 +224,36 @@ export const RawHtmlInlineExtension = Node.create({
 
   renderText({ node }) {
     return String(node.attrs.value ?? '');
+  },
+
+  addNodeView() {
+    return ({ node }) => {
+      const dom = document.createElement('span');
+      dom.className = 'pm-rawhtml-inline-host';
+      dom.contentEditable = 'false';
+
+      const sync = (pmNode: PMNode) => {
+        const raw = String(pmNode.attrs.value ?? '');
+        const safe = sanitizeMarkdownHtml(raw);
+        if (safe.trim().length > 0 && /<(kbd|sub|sup|mark|small|abbr|ins|del|s|b|i|strong|em|span|code)\b/i.test(safe)) {
+          dom.className = 'pm-rawhtml-inline-rendered';
+          dom.innerHTML = safe;
+        } else {
+          dom.className = 'pm-rawhtml-inline';
+          dom.textContent = raw;
+        }
+      };
+
+      sync(node);
+      return {
+        dom,
+        update(updatedNode) {
+          if (updatedNode.type.name !== 'rawHtmlInline') return false;
+          sync(updatedNode);
+          return true;
+        },
+        ignoreMutation: () => true,
+      };
+    };
   },
 });

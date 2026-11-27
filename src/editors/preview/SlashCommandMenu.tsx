@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import {
   AlertTriangle,
+  ChevronRight,
   FileCode,
   GitBranch,
   Heading1,
@@ -198,6 +199,23 @@ export function SlashCommandMenu({
             .insertContent({
               type: 'githubAlert',
               attrs: { alertType: 'WARNING' },
+              content: [{ type: 'paragraph' }],
+            })
+            .run(),
+      },
+      {
+        id: 'details',
+        title: t.slash.items.details.title,
+        desc: t.slash.items.details.desc,
+        keywords: ['details', 'summary', 'desplegable', 'collapsible', 'toggle', 'accordion'],
+        icon: <ChevronRight size={15} />,
+        run: (ed) =>
+          ed
+            .chain()
+            .focus()
+            .insertContent({
+              type: 'detailsBlock',
+              attrs: { summary: t.blocks.detailsDefaultSummary, open: true },
               content: [{ type: 'paragraph' }],
             })
             .run(),

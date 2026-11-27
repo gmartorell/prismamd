@@ -326,6 +326,22 @@ async function run() {
 
     await mobilePage.screenshot({ path: path.join(artifactDir, 'mobile-preview-390x844.png') });
 
+    // Regression: Document zoom must apply immediately in mobile Preview (<=640px)
+    const mobileBaseFont = await mobilePage.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.querySelector('.preview-prosemirror')).fontSize),
+    );
+    await mobilePage.locator('[data-testid="zoom-in-btn"]').click();
+    await mobilePage.waitForTimeout(100);
+    const mobileZoomedFont = await mobilePage.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.querySelector('.preview-prosemirror')).fontSize),
+    );
+    assert(
+      mobileZoomedFont > mobileBaseFont,
+      `Expected mobile Preview fontSize to increase on zoom-in (${mobileBaseFont} -> ${mobileZoomedFont})`,
+    );
+    await mobilePage.locator('[data-testid="zoom-reset-btn"]').click();
+    await mobilePage.waitForTimeout(80);
+
     // Verify vertical split stack on mobile
     await mobilePage.locator('[data-testid="view-split"]').click();
     await mobilePage.waitForTimeout(250);

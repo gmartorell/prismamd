@@ -1,4 +1,6 @@
-const CACHE_NAME = 'prismamd-2026.11.19.1';
+const CACHE_NAME = 'prismamd-2026.11.27.1';
+const SHARE_CACHE_NAME = 'prismamd-share-inbox';
+const SHARE_PAYLOAD_KEY = './__shared_markdown_payload__';
 const CORE_PRECACHE_ASSETS = /*__CORE_PRECACHE_ASSETS__*/ [];
 const LAZY_WARM_ASSETS = /*__LAZY_WARM_ASSETS__*/ [];
 
@@ -52,7 +54,11 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))),
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME && key !== SHARE_CACHE_NAME)
+            .map((key) => caches.delete(key)),
+        ),
       )
       .then(() => self.clients.claim()),
   );
@@ -79,9 +85,56 @@ self.addEventListener('message', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+
+  if (event.request.method === 'POST' && url.pathname.endsWith('/share-target')) {
+    event.respondWith(
+      (async () => {
+        try {
+          const formData = await event.request.formData();
+          const files = formData.getAll('files');
+          const sharedItems = [];
+
+          for (const entry of files) {
+            if (entry && typeof entry.text === 'function') {
+              const name =
+                typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim() : 'shared.md';
+              const content = await entry.text();
+              sharedItems.push({ title: name, content });
+            }
+          }
+
+          if (sharedItems.length === 0) {
+            const sharedText = String(formData.get('text') ?? '').trim();
+            const sharedTitle = String(formData.get('title') ?? '').trim();
+            if (sharedText) {
+              sharedItems.push({
+                title: sharedTitle ? `${sharedTitle.replace(/\.md$/i, '')}.md` : 'shared.md',
+                content: sharedText,
+              });
+            }
+          }
+
+          if (sharedItems.length > 0) {
+            const shareCache = await caches.open(SHARE_CACHE_NAME);
+            await shareCache.put(
+              SHARE_PAYLOAD_KEY,
+              new Response(JSON.stringify(sharedItems), {
+                headers: { 'Content-Type': 'application/json; charset=utf-8' },
+              }),
+            );
+          }
+        } catch {
+          // Ignore malformed share payloads and still open the app
+        }
+        return Response.redirect('./index.html?from=share', 303);
+      })(),
+    );
+    return;
+  }
+
+  if (event.request.method !== 'GET') return;
   if (url.pathname.endsWith('/version.json') || url.pathname === '/version.json') return;
 
   if (event.request.mode === 'navigate') {

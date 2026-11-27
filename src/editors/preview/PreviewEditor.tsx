@@ -16,6 +16,7 @@ import { fileToDataUri, sanitizeImageAlt } from '../../markdown/imageDataUri';
 import type { ThemeMode } from '../../renderers/mermaidRenderer';
 import { BubbleFormatMenu, extractSelectionLatex } from './BubbleFormatMenu';
 import { getNodeUiContext, subscribeNodeUiContext, updateNodeUiContext } from './nodeUiContext';
+import { DetailsBlockExtension } from './nodes/DetailsBlockExtension';
 import { FrontmatterExtension } from './nodes/FrontmatterExtension';
 import { GithubAlertExtension } from './nodes/GithubAlertExtension';
 import { MathBlockExtension, MathInlineExtension } from './nodes/MathExtensions';
@@ -322,6 +323,7 @@ export function createPreviewExtensions() {
       placeholder: () => getNodeUiContext().t.blocks.placeholderEditor,
     }),
     FrontmatterExtension,
+    DetailsBlockExtension,
     GithubAlertExtension,
     MermaidExtension,
     MathInlineExtension,

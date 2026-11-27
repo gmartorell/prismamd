@@ -122,6 +122,7 @@ export interface TranslationDictionary {
       mathInline: { title: string; desc: string };
       alertNote: { title: string; desc: string };
       alertWarning: { title: string; desc: string };
+      details: { title: string; desc: string };
       quote: { title: string; desc: string };
       divider: { title: string; desc: string };
       image: { title: string; desc: string };
@@ -153,6 +154,8 @@ export interface TranslationDictionary {
     apply: string;
     cancel: string;
     rawHtmlTitle: string;
+    detailsDefaultSummary: string;
+    editSummary: string;
     placeholderEditor: string;
     codeLanguageAuto: string;
     codeLanguageAria: string;

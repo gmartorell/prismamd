@@ -8,6 +8,16 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+## [2026.11.27.1] - 2026-11-27
+
+### Añadido
+- Soporte de **Web Share Target** para Android PWA ([manifest.webmanifest](pwa/manifest.webmanifest), [sw.js](pwa/sw.js), [fileSystem.ts](src/workspace/fileSystem.ts), [AppShell.tsx](src/components/AppShell.tsx)): permite abrir archivos `.md` / `.markdown` desde gestores de archivos, Google Drive o apps de mensajería en Android usando **Compartir → PrismaMD**.
+- Soporte nativo para bloques desplegables `<details>` / `<summary>` en [bridge.ts](src/markdown/bridge.ts), [DetailsBlockExtension.ts](src/editors/preview/nodes/DetailsBlockExtension.ts), [SlashCommandMenu.tsx](src/editors/preview/SlashCommandMenu.tsx) (`/details`) y [exporter.ts](src/utils/exporter.ts): respeta el atributo `open` en Vista Previa, renderiza Markdown inline en el `<summary>`, permite editar tablas y bloques Markdown en su interior y expande automáticamente todos los desplegables al exportar a PDF.
+- Renderizado seguro (sanitizado offline con [htmlSanitizer.ts](src/utils/htmlSanitizer.ts)) en Vista Previa para etiquetas HTML inline habituales (`<kbd>`, `<sub>`, `<sup>`, `<mark>`, `<br>`) y vista previa con botón *Editar código* en tarjetas [RawHtmlExtensions.tsx](src/editors/preview/nodes/RawHtmlExtensions.tsx).
+
+### Corregido
+- Zoom del documento en pantallas móviles (`<= 640 px`) en [app.css](src/styles/app.css): eliminados los tamaños de fuente fijos (`15px` y `13px`) que sobrescribían `calc(... * var(--doc-zoom, 1))` en `.preview-prosemirror` y sus celdas de tabla.
+
 ## [2026.11.19.1] - 2026-11-19
 
 ### Añadido

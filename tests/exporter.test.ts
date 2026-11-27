@@ -340,4 +340,24 @@ describe('exporter KaTeX font resolution, XSS isolation, and PDF print readiness
       });
     }
   });
+
+  it('renders <details>/<summary> with inline Markdown and forces open when exporting for PDF print', async () => {
+    const md = [
+      '<details><summary>Módulos `installed` (-46)</summary>',
+      '',
+      '| Módulo | Versión |',
+      '| :--- | :--- |',
+      '| `stock_sms` | `13.0.1.0` |',
+      '',
+      '</details>',
+    ].join('\n');
+
+    const htmlDefault = await renderMarkdownToStaticHtmlBody(md, 'light');
+    expect(htmlDefault).toContain('<details class="md-details">');
+    expect(htmlDefault).toContain('<summary>Módulos <code>installed</code> (-46)</summary>');
+    expect(htmlDefault).toContain('<table>');
+
+    const htmlForPdf = await renderMarkdownToStaticHtmlBody(md, 'light', { forceOpenDetails: true });
+    expect(htmlForPdf).toContain('<details class="md-details" open>');
+  });
 });

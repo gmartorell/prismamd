@@ -340,6 +340,19 @@ function formatDefinitionLine(node: Definition): string {
   return `[${label}]: ${urlPart}${titlePart}`;
 }
 
+const SAFE_INLINE_PAIR_OPEN_RE = /^<(kbd|sub|sup|mark|small|ins|abbr)(?:\s[^>]*)?>$/i;
+
+function serializePhrasingSliceToHtml(nodes: ExtendedPhrasingContent[]): string {
+  return nodes
+    .map((n) => {
+      if (n.type === 'html') return n.value ?? '';
+      if (n.type === 'text') return n.value ?? '';
+      if (n.type === 'inlineCode') return `<code>${n.value ?? ''}</code>`;
+      return mdastToString(n as never);
+    })
+    .join('');
+}
+
 function mdastPhrasingToPM(
   nodes: ExtendedPhrasingContent[],
   ctx: ParseContext,
@@ -347,7 +360,8 @@ function mdastPhrasingToPM(
 ): JSONContent[] {
   const out: JSONContent[] = [];
 
-  for (const node of nodes) {
+  for (let i = 0; i < nodes.length; i += 1) {
+    const node = nodes[i];
     switch (node.type) {
       case 'text': {
         const text = normalizeTextValue(node.value);
@@ -531,6 +545,29 @@ function mdastPhrasingToPM(
         if (BR_TAG_RE.test(trimmed)) {
           out.push({ type: 'hardBreak' });
         } else if (trimmed.length > 0) {
+          const openMatch = trimmed.match(SAFE_INLINE_PAIR_OPEN_RE);
+          if (openMatch) {
+            const tagName = openMatch[1].toLowerCase();
+            const closeRe = new RegExp(`^<\\/${tagName}\\s*>$`, 'i');
+            let closeIdx = -1;
+            for (let j = i + 1; j < nodes.length; j += 1) {
+              const cand = nodes[j];
+              if (cand.type === 'html' && closeRe.test(cand.value.trim())) {
+                closeIdx = j;
+                break;
+              }
+            }
+            if (closeIdx !== -1) {
+              const combined = serializePhrasingSliceToHtml(nodes.slice(i, closeIdx + 1));
+              out.push({
+                type: 'rawHtmlInline',
+                attrs: { value: combined },
+                ...(activeMarks.length > 0 ? { marks: activeMarks.map(cloneMark) } : {}),
+              });
+              i = closeIdx;
+              break;
+            }
+          }
           out.push({
             type: 'rawHtmlInline',
             attrs: { value: node.value },
@@ -631,10 +668,7 @@ function mdastListItemToBlocks(
   if (strippedEmptyMarker) {
     return [{ type: 'paragraph' }];
   }
-  const blocks: JSONContent[] = [];
-  for (const child of item.children) {
-    blocks.push(...mdastBlockToPM(child as ExtendedRootContent, ctx));
-  }
+  const blocks = mdastBlocksToPM(item.children as ExtendedRootContent[], ctx);
   if (blocks.length === 0) {
     blocks.push({ type: 'paragraph' });
   }
@@ -721,9 +755,7 @@ function mdastFootnoteDefinitionToPM(node: FootnoteDefinition, ctx: ParseContext
     return [{ type: 'paragraph', content }];
   }
 
-  const innerBlocks = (node.children as ExtendedRootContent[]).flatMap((child) =>
-    mdastBlockToPM(child, ctx),
-  );
+  const innerBlocks = mdastBlocksToPM(node.children as ExtendedRootContent[], ctx);
 
   if (innerBlocks.length > 0 && innerBlocks[0].type === 'paragraph') {
     const existing = innerBlocks[0].content ?? [];
@@ -776,7 +808,7 @@ function mdastBlockToPM(node: ExtendedRootContent, ctx: ParseContext): JSONConte
     case 'blockquote': {
       const alertNode = tryExtractGithubAlert(node, ctx);
       if (alertNode) return [alertNode];
-      const content = (node.children as ExtendedRootContent[]).flatMap((c) => mdastBlockToPM(c, ctx));
+      const content = mdastBlocksToPM(node.children as ExtendedRootContent[], ctx);
       return [
         {
           type: 'blockquote',
@@ -909,6 +941,126 @@ function mdastBlockToPM(node: ExtendedRootContent, ctx: ParseContext): JSONConte
   }
 }
 
+const DETAILS_OPEN_TAG_RE = /^<details(\s[^>]*)?>/i;
+const DETAILS_CLOSE_TAG_RE = /<\/details>\s*$/i;
+const DETAILS_OPEN_ATTR_RE = /\bopen(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?/i;
+const SUMMARY_BLOCK_RE = /<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary>/i;
+
+function parseMarkdownFragmentToPM(fragment: string, ctx: ParseContext): JSONContent[] {
+  const trimmed = fragment.trim();
+  if (!trimmed) return [];
+  const subTree = parser.parse(trimmed) as Root;
+  const subCtx = prepareMdastTree(subTree, trimmed);
+  for (const [k, v] of ctx.definitions) {
+    if (!subCtx.definitions.has(k)) subCtx.definitions.set(k, v);
+  }
+  return mdastBlocksToPM(subTree.children as ExtendedRootContent[], subCtx);
+}
+
+function mdastBlocksToPM(blocks: ExtendedRootContent[], ctx: ParseContext): JSONContent[] {
+  const out: JSONContent[] = [];
+
+  for (let i = 0; i < blocks.length; i += 1) {
+    const node = blocks[i];
+
+    if (node.type === 'html') {
+      const raw = (node.value ?? '').trim();
+      const openMatch = raw.match(DETAILS_OPEN_TAG_RE);
+
+      if (openMatch) {
+        const openAttrs = openMatch[1] ?? '';
+        const isOpen = DETAILS_OPEN_ATTR_RE.test(openAttrs);
+
+        // Self-contained single HTML block: <details>...</details>
+        if (DETAILS_CLOSE_TAG_RE.test(raw)) {
+          const withoutOpen = raw.slice(openMatch[0].length);
+          const innerRaw = withoutOpen.replace(DETAILS_CLOSE_TAG_RE, '').trim();
+          const summaryMatch = innerRaw.match(SUMMARY_BLOCK_RE);
+          const summary = summaryMatch ? summaryMatch[1].trim() : '';
+          const bodyFragment = summaryMatch
+            ? innerRaw.replace(SUMMARY_BLOCK_RE, '').trim()
+            : innerRaw;
+          const innerPM = parseMarkdownFragmentToPM(bodyFragment, ctx);
+          out.push({
+            type: 'detailsBlock',
+            attrs: { summary, open: isOpen },
+            content: innerPM.length > 0 ? innerPM : [{ type: 'paragraph' }],
+          });
+          continue;
+        }
+
+        // Multi-block <details> ... </details> with optional nesting
+        let depth = 1;
+        let closeIdx = -1;
+        for (let j = i + 1; j < blocks.length; j += 1) {
+          const cand = blocks[j];
+          if (cand.type === 'html') {
+            const candRaw = (cand.value ?? '').trim();
+            const opens = (candRaw.match(/<details(?:\s[^>]*)?>/gi) ?? []).length;
+            const closes = (candRaw.match(/<\/details>/gi) ?? []).length;
+            depth += opens - closes;
+            if (depth <= 0) {
+              closeIdx = j;
+              break;
+            }
+          }
+        }
+
+        if (closeIdx !== -1) {
+          const afterOpen = raw.slice(openMatch[0].length).trim();
+          let summary = '';
+          let innerStartIdx = i + 1;
+          let leadingFragment = '';
+
+          const inlineSummary = afterOpen.match(SUMMARY_BLOCK_RE);
+          if (inlineSummary) {
+            summary = inlineSummary[1].trim();
+            leadingFragment = afterOpen.replace(SUMMARY_BLOCK_RE, '').trim();
+          } else {
+            leadingFragment = afterOpen;
+            if (innerStartIdx < closeIdx && blocks[innerStartIdx].type === 'html') {
+              const nextRaw = ((blocks[innerStartIdx] as Html).value ?? '').trim();
+              const nextSummary = nextRaw.match(SUMMARY_BLOCK_RE);
+              if (nextSummary) {
+                summary = nextSummary[1].trim();
+                const rem = nextRaw.replace(SUMMARY_BLOCK_RE, '').trim();
+                if (rem) leadingFragment = leadingFragment ? `${leadingFragment}\n${rem}` : rem;
+                innerStartIdx += 1;
+              }
+            }
+          }
+
+          const closingRaw = ((blocks[closeIdx] as Html).value ?? '').trim();
+          const trailingFragment = closingRaw.replace(DETAILS_CLOSE_TAG_RE, '').trim();
+
+          const innerPM: JSONContent[] = [];
+          if (leadingFragment) {
+            innerPM.push(...parseMarkdownFragmentToPM(leadingFragment, ctx));
+          }
+          if (innerStartIdx < closeIdx) {
+            innerPM.push(...mdastBlocksToPM(blocks.slice(innerStartIdx, closeIdx), ctx));
+          }
+          if (trailingFragment) {
+            innerPM.push(...parseMarkdownFragmentToPM(trailingFragment, ctx));
+          }
+
+          out.push({
+            type: 'detailsBlock',
+            attrs: { summary, open: isOpen },
+            content: innerPM.length > 0 ? innerPM : [{ type: 'paragraph' }],
+          });
+          i = closeIdx;
+          continue;
+        }
+      }
+    }
+
+    out.push(...mdastBlockToPM(node, ctx));
+  }
+
+  return out;
+}
+
 export function markdownToProseMirrorDoc(markdown: string): JSONContent {
   if (!markdown || markdown.trim().length === 0) {
     return {
@@ -919,7 +1071,7 @@ export function markdownToProseMirrorDoc(markdown: string): JSONContent {
 
   const tree = parser.parse(markdown) as Root;
   const ctx = prepareMdastTree(tree, markdown);
-  const rawContent = (tree.children as ExtendedRootContent[]).flatMap((node) => mdastBlockToPM(node, ctx));
+  const rawContent = mdastBlocksToPM(tree.children as ExtendedRootContent[], ctx);
 
   // Ensure frontmatter only ever lives at index 0, followed by at least one block (`frontmatter? block+`)
   const content: JSONContent[] = [];
@@ -1598,6 +1750,18 @@ function pmBlockToMdast(node: JSONContent): ExtendedRootContent[] {
           type: 'blockquote',
           children: innerBlocks as Array<BlockContent | DefinitionContent>,
         },
+      ];
+    }
+    case 'detailsBlock': {
+      const open = Boolean(node.attrs?.open);
+      const summary = String(node.attrs?.summary ?? '').trim();
+      const openTag = open ? '<details open>' : '<details>';
+      const headerHtml = summary ? `${openTag}<summary>${summary}</summary>` : openTag;
+      const innerBlocks = (node.content ?? []).flatMap((c) => pmBlockToMdast(c));
+      return [
+        { type: 'html', value: headerHtml },
+        ...innerBlocks,
+        { type: 'html', value: '</details>' },
       ];
     }
     case 'codeBlock': {

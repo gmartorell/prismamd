@@ -120,7 +120,11 @@ async function renderInlineNodes(nodes: JSONContent[] | undefined): Promise<stri
   return sanitized;
 }
 
-async function renderBlockNodes(nodes: JSONContent[] | undefined, theme: ThemeMode): Promise<string> {
+async function renderBlockNodes(
+  nodes: JSONContent[] | undefined,
+  theme: ThemeMode,
+  forceOpenDetails = false,
+): Promise<string> {
   if (!nodes || nodes.length === 0) return '';
   const out: string[] = [];
 
@@ -143,14 +147,29 @@ async function renderBlockNodes(nodes: JSONContent[] | undefined, theme: ThemeMo
         break;
       }
       case 'blockquote': {
-        const inner = await renderBlockNodes(node.content, theme);
+        const inner = await renderBlockNodes(node.content, theme, forceOpenDetails);
         out.push(`<blockquote>${inner}</blockquote>`);
+        break;
+      }
+      case 'detailsBlock': {
+        const summaryRaw = String(node.attrs?.summary ?? '').trim();
+        const summaryDoc = summaryRaw ? markdownToProseMirrorDoc(summaryRaw) : null;
+        const firstPara = summaryDoc?.content?.[0];
+        const summaryHtml =
+          firstPara?.type === 'paragraph'
+            ? await renderInlineNodes(firstPara.content)
+            : escapeHtml(summaryRaw);
+        const inner = await renderBlockNodes(node.content, theme, forceOpenDetails);
+        const openAttr = forceOpenDetails || Boolean(node.attrs?.open) ? ' open' : '';
+        out.push(
+          `<details class="md-details"${openAttr}><summary>${summaryHtml || 'Details'}</summary><div class="md-details-body">${inner}</div></details>`,
+        );
         break;
       }
       case 'githubAlert': {
         const rawKind = String(node.attrs?.alertType ?? 'NOTE').toUpperCase();
         const kind = ALLOWED_ALERT_KINDS.has(rawKind) ? rawKind : 'NOTE';
-        const inner = await renderBlockNodes(node.content, theme);
+        const inner = await renderBlockNodes(node.content, theme, forceOpenDetails);
         out.push(
           `<div class="github-alert alert-${kind.toLowerCase()}"><div class="alert-title">${escapeHtml(kind)}</div>${inner}</div>`,
         );
@@ -239,9 +258,13 @@ async function renderBlockNodes(nodes: JSONContent[] | undefined, theme: ThemeMo
   return out.join('\n');
 }
 
-export async function renderMarkdownToStaticHtmlBody(markdown: string, theme: ThemeMode): Promise<string> {
+export async function renderMarkdownToStaticHtmlBody(
+  markdown: string,
+  theme: ThemeMode,
+  options?: { forceOpenDetails?: boolean },
+): Promise<string> {
   const doc = markdownToProseMirrorDoc(markdown);
-  return await renderBlockNodes(doc.content, theme);
+  return await renderBlockNodes(doc.content, theme, Boolean(options?.forceOpenDetails));
 }
 
 export function stripKatexMathml(html: string): string {
@@ -427,6 +450,10 @@ export function buildStandaloneHtmlDocument(
   li.task-item p { margin: 0; }
   .github-alert { border-left: 4px solid #3b82f6; background: ${codeBg}; padding: 12px 16px; border-radius: 6px; margin: 1em 0; }
   .github-alert .alert-title { font-weight: 700; font-size: 0.85em; letter-spacing: 0.04em; margin-bottom: 4px; }
+  details.md-details { border: 1px solid ${border}; border-radius: 8px; padding: 10px 14px; margin: 1em 0; background: ${codeBg}; }
+  details.md-details > summary { cursor: pointer; font-weight: 600; }
+  details.md-details > .md-details-body { margin-top: 10px; }
+  kbd { display: inline-block; padding: 0.1em 0.45em; font-size: 0.85em; border: 1px solid ${border}; border-radius: 4px; background: ${codeBg}; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .alert-tip { border-left-color: #10b981; }
   .alert-important { border-left-color: #8b5cf6; }
   .alert-warning { border-left-color: #f59e0b; }
@@ -515,7 +542,9 @@ export async function exportPrintPdf(
   theme: ThemeMode,
   options?: ExportHtmlOptions,
 ): Promise<void> {
-  const body = await renderMarkdownToStaticHtmlBody(markdown, theme === 'dark' ? 'light' : theme);
+  const body = await renderMarkdownToStaticHtmlBody(markdown, theme === 'dark' ? 'light' : theme, {
+    forceOpenDetails: true,
+  });
   const katexCss = body.includes('class="katex"') ? await collectKatexStyles() : '';
   const fullHtml = buildStandaloneHtmlDocument(title, body, 'light', katexCss, options);
   const iframe = document.createElement('iframe');

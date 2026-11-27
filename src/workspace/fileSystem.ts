@@ -1044,3 +1044,26 @@ export function subscribeLaunchQueue(onFiles: (files: LoadedMarkdownFile[]) => v
     }
   };
 }
+
+const SHARE_CACHE_NAME = 'prismamd-share-inbox';
+const SHARE_PAYLOAD_KEY = './__shared_markdown_payload__';
+
+export async function consumePendingSharedMarkdownFiles(): Promise<LoadedMarkdownFile[]> {
+  if (typeof caches === 'undefined') return [];
+  try {
+    const shareCache = await caches.open(SHARE_CACHE_NAME);
+    const match = await shareCache.match(SHARE_PAYLOAD_KEY);
+    if (!match) return [];
+    await shareCache.delete(SHARE_PAYLOAD_KEY);
+    const parsed = (await match.json()) as Array<{ title?: string; content?: string }>;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item) => typeof item?.content === 'string')
+      .map((item) => ({
+        title: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : 'shared.md',
+        content: item.content ?? '',
+      }));
+  } catch {
+    return [];
+  }
+}

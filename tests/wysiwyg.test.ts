@@ -307,7 +307,45 @@ flowchart LR
         internalRawCount++;
       }
     });
-    expect(internalRawCount).toBe(3);
+    // 1 grouped rawHtmlInline (<kbd>Ctrl</kbd>) + 1 rawHtmlBlock (<div>raw-block</div>)
+    expect(internalRawCount).toBe(2);
+  });
+
+  it('renders <details>/<summary> as a native collapsible block with inline code in summary and editable inner table', () => {
+    const md = [
+      '<details><summary>Módulos que salieron de `installed` (-46)</summary>',
+      '',
+      '| Módulo | Versión |',
+      '| :--- | :--- |',
+      '| `stock_sms` | `13.0.1.0` |',
+      '',
+      '</details>',
+    ].join('\n');
+
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const editor = new Editor({
+      element: el,
+      content: markdownToProseMirrorDoc(md),
+      extensions: createPreviewExtensions(),
+    });
+
+    try {
+      const detailsEl = el.querySelector('.pm-details') as HTMLElement | null;
+      expect(detailsEl).not.toBeNull();
+      expect(detailsEl?.dataset.open).toBe('false');
+      expect(detailsEl?.querySelector('.pm-details-title code')?.textContent).toBe('installed');
+      expect(detailsEl?.querySelector('.pm-details-body table')).not.toBeNull();
+
+      const toggleBtn = detailsEl?.querySelector('.pm-details-toggle') as HTMLButtonElement | null;
+      expect(toggleBtn?.getAttribute('aria-expanded')).toBe('false');
+      toggleBtn?.click();
+      expect(detailsEl?.dataset.open).toBe('true');
+      expect(toggleBtn?.getAttribute('aria-expanded')).toBe('true');
+    } finally {
+      editor.destroy();
+      el.remove();
+    }
   });
 
   it('disables Underline mark in schema and commands', () => {

@@ -18,6 +18,7 @@ import {
 import {
   consumeExtensionIncomingMarkdown,
   consumePendingScratchpadAppend,
+  consumePendingSharedMarkdownFiles,
   createFileInFolder,
   createTabId,
   ensureDirectoryPermission,
@@ -741,12 +742,14 @@ export function AppShell() {
 
     async function hydrate() {
       try {
-        const [{ session, fileHandles }, savedDir, incomingExt, pendingAppend] = await Promise.all([
-          loadSessionFromStorage(),
-          loadSavedDirectoryHandle(),
-          consumeExtensionIncomingMarkdown(isSidePanel),
-          consumePendingScratchpadAppend(),
-        ]);
+        const [{ session, fileHandles }, savedDir, incomingExt, pendingAppend, sharedFiles] =
+          await Promise.all([
+            loadSessionFromStorage(),
+            loadSavedDirectoryHandle(),
+            consumeExtensionIncomingMarkdown(isSidePanel),
+            consumePendingScratchpadAppend(),
+            consumePendingSharedMarkdownFiles(),
+          ]);
 
         if (!active) return;
 
@@ -851,6 +854,20 @@ export function AppShell() {
             },
           ]);
           showToast(tRef.current.files.importedFromViewer);
+        }
+
+        if (sharedFiles.length > 0) {
+          osLaunchOccurredRef.current = true;
+          await openFilesAsTabs(sharedFiles);
+          try {
+            const cleanUrl = new URL(window.location.href);
+            if (cleanUrl.searchParams.has('from')) {
+              cleanUrl.searchParams.delete('from');
+              window.history.replaceState(null, '', cleanUrl.toString());
+            }
+          } catch {
+            // Ignore history replace errors
+          }
         }
 
         // Check restored disk-backed tabs for external edits made while PrismaMD was closed

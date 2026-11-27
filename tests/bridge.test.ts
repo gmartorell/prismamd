@@ -416,4 +416,48 @@ $$E = mc^2$$
     expect(sanitizeImageAlt(undefined, 'image')).toBe('image');
     expect(sanitizeImageAlt(undefined)).toBe('imagen');
   });
+
+  it('parses and round-trips <details>/<summary> with inner GFM tables, open attr, nesting, and inline <kbd>', () => {
+    const md = [
+      '<details><summary>Módulos que salieron de `installed` en este salto (-46)</summary>',
+      '',
+      '| Módulo | Versión origen | Estado en destino |',
+      '| :--- | :--- | :--- |',
+      '| `account_bank_statement_chatter` | `12.0.1.0.0` | `to upgrade` |',
+      '',
+      '</details>',
+      '',
+      '<details open><summary>Abierto por defecto</summary>',
+      '',
+      'Pulsa <kbd>Ctrl</kbd> + <kbd>S</kbd> y H<sub>2</sub>O.',
+      '',
+      '</details>',
+    ].join('\n');
+
+    const doc = markdownToProseMirrorDoc(md);
+    expect(doc.content).toHaveLength(2);
+    expect(doc.content?.[0].type).toBe('detailsBlock');
+    expect(doc.content?.[0].attrs).toEqual({
+      summary: 'Módulos que salieron de `installed` en este salto (-46)',
+      open: false,
+    });
+    expect(doc.content?.[0].content?.[0].type).toBe('table');
+
+    expect(doc.content?.[1].type).toBe('detailsBlock');
+    expect(doc.content?.[1].attrs).toEqual({
+      summary: 'Abierto por defecto',
+      open: true,
+    });
+    const secondPara = doc.content?.[1].content?.[0];
+    expect(secondPara?.content?.some((n) => n.type === 'rawHtmlInline' && n.attrs?.value === '<kbd>Ctrl</kbd>')).toBe(true);
+    expect(secondPara?.content?.some((n) => n.type === 'rawHtmlInline' && n.attrs?.value === '<sub>2</sub>')).toBe(true);
+
+    const roundTrip = proseMirrorDocToMarkdown(doc);
+    expect(roundTrip).toContain('<details><summary>Módulos que salieron de `installed` en este salto (-46)</summary>');
+    expect(roundTrip).toContain('<details open><summary>Abierto por defecto</summary>');
+    expect(roundTrip).toContain('</details>');
+    expect(roundTrip).toContain('<kbd>Ctrl</kbd>');
+    expect(roundTrip).toContain('<sub>2</sub>');
+    expect(markdownToProseMirrorDoc(roundTrip)).toEqual(doc);
+  });
 });
