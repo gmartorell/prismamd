@@ -207,9 +207,10 @@ async function run() {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(100);
 
-    // Regression: Document zoom scales both Raw and Preview font sizes (50%-200%)
+    // Regression: Document zoom scales Raw, Preview, and Preview table font sizes (50%-200%)
     const baseSizes = await page.evaluate(() => ({
       preview: Number.parseFloat(getComputedStyle(document.querySelector('.preview-prosemirror')).fontSize),
+      table: Number.parseFloat(getComputedStyle(document.querySelector('.preview-prosemirror table')).fontSize),
       raw: Number.parseFloat(getComputedStyle(document.querySelector('.raw-editor-host .cm-editor')).fontSize),
     }));
     await page.locator('[data-testid="zoom-in-btn"]').click();
@@ -217,10 +218,12 @@ async function run() {
     const zoomText110 = await page.locator('[data-testid="zoom-reset-btn"]').innerText();
     const zoomedSizes = await page.evaluate(() => ({
       preview: Number.parseFloat(getComputedStyle(document.querySelector('.preview-prosemirror')).fontSize),
+      table: Number.parseFloat(getComputedStyle(document.querySelector('.preview-prosemirror table')).fontSize),
       raw: Number.parseFloat(getComputedStyle(document.querySelector('.raw-editor-host .cm-editor')).fontSize),
     }));
     assert(zoomText110.trim() === '110%', `Expected 110% zoom badge, got '${zoomText110}'`);
     assert(zoomedSizes.preview > baseSizes.preview, 'Preview fontSize should increase on zoom-in');
+    assert(zoomedSizes.table > baseSizes.table, 'Preview table fontSize should increase on zoom-in');
     assert(zoomedSizes.raw > baseSizes.raw, 'Raw fontSize should increase on zoom-in');
     await page.locator('[data-testid="zoom-reset-btn"]').click();
     await page.waitForTimeout(80);

@@ -8,6 +8,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+## [2026.11.27.2] - 2026-11-27
+
+### Corregido
+- Escalado de tablas con el zoom del documento en Vista Previa ([app.css](src/styles/app.css)): sustituido el tamaño fijo `14px` de `.preview-prosemirror table` por `calc(14px * var(--doc-zoom, 1))` y ajustados el `padding` (`em`) y `min-width` proporcional de las celdas para que las tablas reduzcan y amplíen correctamente junto al resto del documento.
+
 ## [2026.11.27.1] - 2026-11-27
 
 ### Añadido

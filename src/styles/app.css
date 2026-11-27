@@ -1162,14 +1162,14 @@ body,
   border-collapse: collapse;
   width: 100%;
   margin: 1.1em 0;
-  font-size: 14px;
+  font-size: calc(14px * var(--doc-zoom, 1));
 }
 
 .preview-prosemirror th,
 .preview-prosemirror td {
   border: 1px solid var(--border-strong);
-  padding: 8px 12px;
-  min-width: 70px;
+  padding: 0.55em 0.85em;
+  min-width: calc(70px * var(--doc-zoom, 1));
   vertical-align: top;
 }
 
@@ -2376,8 +2376,8 @@ body,
 
   .preview-prosemirror th,
   .preview-prosemirror td {
-    min-width: 56px;
-    padding: 6px 8px;
+    min-width: calc(56px * var(--doc-zoom, 1));
+    padding: 0.46em 0.62em;
     font-size: calc(13px * var(--doc-zoom, 1));
   }
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'prismamd-2026.11.27.1';
+const CACHE_NAME = 'prismamd-2026.11.27.2';
 const SHARE_CACHE_NAME = 'prismamd-share-inbox';
 const SHARE_PAYLOAD_KEY = './__shared_markdown_payload__';
 const CORE_PRECACHE_ASSETS = /*__CORE_PRECACHE_ASSETS__*/ [];
